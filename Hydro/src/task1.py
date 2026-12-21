@@ -22,7 +22,15 @@ def create_gaussian(x: float, sigma=0.1) -> float:
     return 1 + exp(-((x - 0.5) ** 2) / sigma**2)
 
 
-if __name__ == "__main__":
+def get_timestep_from_cfl(delta_x: float, advection_velocity: float) -> float:
+    # Based on Hydro Project PDF
+    return delta_x / 2 * advection_velocity
+
+
+def main():
+    delta_x = get_timestep_from_cfl(0.1, 1)
+    print(f"{delta_x=}")
+
     x = [i / N for i in range(N + 1)]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
@@ -35,3 +43,7 @@ if __name__ == "__main__":
 
     fig.suptitle(f"N = {N} steps")
     plt.show()
+
+
+if __name__ == "__main__":
+    main()
