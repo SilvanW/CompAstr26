@@ -34,6 +34,20 @@ def advection_step_euler(
     return u_t1
 
 
+# Apparently this is euler when both u_x and u_x1 take the same step
+def advection_step_rk2(
+    u_t: float, u_x1: float, u_x: float, a: float, delta_t: float, delta_x: float
+):
+    def f(u_x, u_x1, delta_x, a):
+        # The function that is to be integrated
+        return -a * (u_x - u_x1) / delta_x
+
+    k_1 = f(u_x, u_x1, delta_x, a)
+    k_2 = f(u_x + delta_t * k_1, u_x1 + delta_t * k_1, delta_x, a)
+
+    return u_t + delta_t * (k_1 + k_2) / 2
+
+
 def simulate(
     initial_condition: list[float],
     a: float,
@@ -41,6 +55,7 @@ def simulate(
     delta_x: float,
     N: int,
     plot_steps: list[int],
+    advection_step_func=advection_step_euler,
 ):
     distribution = initial_condition.copy()
     snapshots = {0: distribution.copy()}
@@ -49,7 +64,7 @@ def simulate(
         new_distribution = distribution.copy()
 
         for index, value in enumerate(distribution):
-            new_distribution[index] = advection_step_euler(
+            new_distribution[index] = advection_step_func(
                 u_t=value,
                 u_x1=distribution[(index - 1) % len(distribution)],
                 u_x=value,
@@ -71,57 +86,61 @@ def main():
     delta_t = get_timestep_from_cfl(delta_x=delta_x, advection_velocity=v_0)
 
     x = [i * delta_x for i in range(N)]
-    step_condition = [create_step_function(x=xi) for xi in x]
-    gaussian_condition = [create_gaussian(x=xi) for xi in x]
 
     # One roundtrip means advecting across the whole domain, t = 1 / v_0
     steps_per_roundtrip = round(1 / (v_0 * delta_t))
     roundtrips = [1, 5, 10]
     plot_steps = {rt: rt * steps_per_roundtrip for rt in roundtrips}
 
-    snapshots = simulate(
-        initial_condition=step_condition,
-        a=v_0,
-        delta_t=delta_t,
-        delta_x=delta_x,
-        N=max(plot_steps.values()),
-        plot_steps=list(plot_steps.values()),
-    )
+    shapes = {
+        "Step function": [create_step_function(x=xi) for xi in x],
+        "Gaussian": [create_gaussian(x=xi) for xi in x],
+    }
 
-    gaussian_snapshots = simulate(
-        initial_condition=gaussian_condition,
-        a=v_0,
-        delta_t=delta_t,
-        delta_x=delta_x,
-        N=max(plot_steps.values()),
-        plot_steps=list(plot_steps.values()),
-    )
+    for name, condition in shapes.items():
+        euler_snapshots = simulate(
+            initial_condition=condition,
+            a=v_0,
+            delta_t=delta_t,
+            delta_x=delta_x,
+            N=max(plot_steps.values()),
+            plot_steps=list(plot_steps.values()),
+            advection_step_func=advection_step_euler,
+        )
 
-    # First figure: step function after each roundtrip
-    _, ax3 = plt.subplots(figsize=(10, 4))
+        rk2_snapshots = simulate(
+            initial_condition=condition,
+            a=v_0,
+            delta_t=delta_t,
+            delta_x=delta_x,
+            N=max(plot_steps.values()),
+            plot_steps=list(plot_steps.values()),
+            advection_step_func=advection_step_rk2,
+        )
 
-    ax3.plot(x, step_condition, label="Initial condition", linestyle="--")
-    for roundtrip, timestep in plot_steps.items():
-        ax3.plot(x, snapshots[timestep], label=f"{roundtrip} roundtrip(s)")
+        # One figure per shape, Euler and RK2 next to each other
+        fig, (ax_euler, ax_rk2) = plt.subplots(1, 2, figsize=(12, 4), sharey=True)
 
-    ax3.set_title("Step function - advection over multiple roundtrips")
-    ax3.set_xlabel("x")
-    ax3.set_ylabel("u")
-    ax3.grid()
-    ax3.legend()
+        ax_euler.plot(x, condition, label="Initial condition", linestyle="--")
+        for roundtrip, timestep in plot_steps.items():
+            ax_euler.plot(
+                x, euler_snapshots[timestep], label=f"{roundtrip} roundtrip(s)"
+            )
+        ax_euler.set_title(f"{name} - Euler")
+        ax_euler.set_xlabel("x")
+        ax_euler.set_ylabel("u")
+        ax_euler.grid()
+        ax_euler.legend()
 
-    # Second figure: gaussian after each roundtrip
-    _, ax4 = plt.subplots(figsize=(10, 4))
+        ax_rk2.plot(x, condition, label="Initial condition", linestyle="--")
+        for roundtrip, timestep in plot_steps.items():
+            ax_rk2.plot(x, rk2_snapshots[timestep], label=f"{roundtrip} roundtrip(s)")
+        ax_rk2.set_title(f"{name} - RK2")
+        ax_rk2.set_xlabel("x")
+        ax_rk2.grid()
+        ax_rk2.legend()
 
-    ax4.plot(x, gaussian_condition, label="Initial condition", linestyle="--")
-    for roundtrip, timestep in plot_steps.items():
-        ax4.plot(x, gaussian_snapshots[timestep], label=f"{roundtrip} roundtrip(s)")
-
-    ax4.set_title("Gaussian - advection over multiple roundtrips")
-    ax4.set_xlabel("x")
-    ax4.set_ylabel("u")
-    ax4.grid()
-    ax4.legend()
+        fig.suptitle(f"{name} - Euler vs RK2")
 
     plt.show()
 
